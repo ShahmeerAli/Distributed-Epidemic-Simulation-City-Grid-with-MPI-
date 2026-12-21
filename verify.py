@@ -47,8 +47,6 @@ def main():
     args.output = args.output.resolve()
     launch([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'])
     print('PASS independent scalar-oracle and model tests', flush=True)
-    # Uneven strips; exactly 1/2 local rows; one column; no spread; immediate recovery;
-    # no initial cases; all infected; sparse sampling and zero timesteps.
     cases = [
         ('uneven', ['--rows',17,'--cols',19,'--steps',25,'--initial-infected',0.13,'--snapshot-every',3]),
         ('one_row_per_rank', ['--rows',8,'--cols',11,'--steps',12,'--initial-infected',0.25,'--recovery-steps',2]),
@@ -70,7 +68,6 @@ def main():
                 compare(reference, candidate)
                 passed.append({'case': name, 'mode': mode, 'ranks': ranks})
         print(f'PASS {name}: both modes, ranks {args.ranks}', flush=True)
-    # Exercise the alternative collective on a non-divisible grid.
     candidate = args.output / 'uneven/allreduce'
     launch([args.mpiexec, *args.mpi_args, '-n', max(args.ranks), sys.executable, 'mpi_sim.py',
             *cases[0][1], '--mode', 'nonblocking', '--reduction', 'allreduce', '--output', candidate])

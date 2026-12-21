@@ -1,4 +1,3 @@
-"""Labs 7-12: row strips, halo exchange, collectives, non-blocking overlap."""
 import traceback
 import numpy as np
 from mpi4py import MPI
@@ -11,8 +10,6 @@ UP, DOWN = 11, 12  # Tags describe the direction in which a row travels.
 
 
 def exchange_blocking(comm, old, count, above, below):
-    # Lab 8: each send has a matching receive in the SAME call on its neighbor.
-    # Padded columns travel too: rows are contiguous in C-order memory.
     comm.Sendrecv(old[1, :], dest=above, sendtag=UP,
                   recvbuf=old[count + 1, :], source=below, recvtag=UP)
     comm.Sendrecv(old[count, :], dest=below, sendtag=DOWN,
@@ -20,7 +17,6 @@ def exchange_blocking(comm, old, count, above, below):
 
 
 def exchange_start(comm, old, count, above, below):
-    # Lab 12: receive first; keep these buffers alive and unchanged until Waitall.
     return [comm.Irecv(old[0, :], source=above, tag=DOWN),
             comm.Irecv(old[count + 1, :], source=below, tag=UP),
             comm.Isend(old[1, :], dest=above, tag=UP),
@@ -49,7 +45,7 @@ def simulate(comm, config, mode, reduction, trace=False):
                                    f'above={above}, below={below}, local shape={old.shape}', root=0)
         if rank == 0:
             print('\n'.join(descriptions), flush=True)
-    comm.Barrier()  # Lab 10: exclude initialization skew from timings.
+    comm.Barrier()  
     begin = MPI.Wtime()
     for step in range(config.steps + 1):
         if sample_due(step, config.stats_every, config.steps):
@@ -84,7 +80,6 @@ def simulate(comm, config, mode, reduction, trace=False):
             requests = exchange_start(comm, old, count, above, below)
             phase['halo_post_wait'] += MPI.Wtime() - t
             t = MPI.Wtime()
-            # Rows 2..count-1 only read local OLD rows, never unfinished halo receives.
             update_rows(old, new, ids, 2, count, step, config, thresholds)
             phase['compute'] += MPI.Wtime() - t
             t = MPI.Wtime()
@@ -92,17 +87,15 @@ def simulate(comm, config, mode, reduction, trace=False):
             phase['halo_post_wait'] += MPI.Wtime() - t
             t = MPI.Wtime()
             update_rows(old, new, ids, 1, 2, step, config, thresholds)
-            if count > 1:  # A one-row partition must be updated exactly once.
+            if count > 1:  
                 update_rows(old, new, ids, count, count + 1, step, config, thresholds)
             phase['compute'] += MPI.Wtime() - t
-        old, new = new, old  # All sends complete before either buffer is reused.
+        old, new = new, old
     t = MPI.Wtime()
-    # Lab 10 extension: Gatherv supports the unequal strip sizes.
     comm.Gatherv(np.ascontiguousarray(old[1:-1, 1:-1]), gather_buffer, root=0)
     phase['final_gather'] += MPI.Wtime() - t
     local_elapsed = MPI.Wtime() - begin
     elapsed = comm.reduce(local_elapsed, op=MPI.MAX, root=0)
-    # Keep complete per-rank records. Do not sum unrelated phase maxima.
     records = comm.gather({'rank': rank, 'elapsed_seconds': local_elapsed, **phase}, root=0)
     if rank != 0:
         return None
@@ -128,7 +121,6 @@ def main():
         if comm.Get_rank() == 0:
             print(f'Invalid configuration: {error}', flush=True)
         return 2
-    # Lab 10: root broadcasts the authoritative configuration to every rank.
     config = comm.bcast(config if comm.Get_rank() == 0 else None, root=0)
     for _ in range(args.warmup):
         simulate(comm, config, args.mode, args.reduction)
@@ -148,5 +140,5 @@ if __name__ == '__main__':
         raise SystemExit(main())
     except Exception:
         traceback.print_exc()
-        MPI.COMM_WORLD.Abort(1)  # Prevent peers waiting forever after an unexpected error.
+        MPI.COMM_WORLD.Abort(1) 
 
